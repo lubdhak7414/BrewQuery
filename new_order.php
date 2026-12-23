@@ -60,6 +60,19 @@ if (isset($_GET['clear'])) {
 
 $error = '';
 
+// The cart lives in the session, so refresh prices and drop items no longer sold
+$lookup = $pdo->prepare("SELECT Name, Price FROM menu_item WHERE Item_id = ? AND Available = 1");
+foreach ($_SESSION['cart'] as $key => $entry) {
+    $lookup->execute([(int)$entry['item_id']]);
+    $row = $lookup->fetch();
+    if (!$row) {
+        unset($_SESSION['cart'][$key]);
+        $error = $entry['name'] . ' is no longer available and was removed from the cart.';
+    } else {
+        $_SESSION['cart'][$key]['price'] = (float)$row['Price'];
+    }
+}
+
 // Pre-select table from query string (e.g. coming from tables.php)
 $preselect_table = !empty($_GET['table_id']) ? (int)$_GET['table_id'] : 0;
 
@@ -70,7 +83,9 @@ $applied_promo = '';
 // Submit order
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_order'])) {
     $cart = $_SESSION['cart'];
-    if (empty($cart)) {
+    if ($error !== '') {
+        // An item was just removed: show the updated cart before ordering
+    } elseif (empty($cart)) {
         $error = 'Cart is empty.';
     } else {
         $customer_id  = !empty($_POST['customer_id']) ? (int)$_POST['customer_id'] : null;
@@ -170,15 +185,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_order'])) {
 
                 // Record promo usage
                 if ($promo_row) {
+                    $upd_promo = $pdo->prepare(
+                        "UPDATE promo SET TimesUsed = TimesUsed + 1
+                         WHERE Promo_id = ? AND (UsageLimit IS NULL OR TimesUsed < UsageLimit)"
+                    );
+                    $upd_promo->execute([(int)$promo_row['Promo_id']]);
+                    if ($upd_promo->rowCount() === 0) {
+                        throw new \RuntimeException('Promo code usage limit reached.');
+                    }
+
                     $ins_pu = $pdo->prepare(
                         "INSERT INTO promo_usage (Promo_id, Order_id, UsedAt) VALUES (?, ?, NOW())"
                     );
                     $ins_pu->execute([(int)$promo_row['Promo_id'], $order_id]);
-
-                    $upd_promo = $pdo->prepare(
-                        "UPDATE promo SET TimesUsed = TimesUsed + 1 WHERE Promo_id = ?"
-                    );
-                    $upd_promo->execute([(int)$promo_row['Promo_id']]);
                 }
 
                 $pdo->commit();
@@ -263,6 +282,7 @@ layout_head('New Order');
                 <p class="mb-2">Subtotal: <strong>$<?= number_format($subtotal, 2) ?></strong></p>
 
                 <form method="POST" action="new_order.php" id="orderForm">
+                    <?= csrf_field() ?>
                     <div class="mb-2">
                         <label class="form-label">Table (optional)</label>
                         <select name="table_id" class="form-select form-select-sm" id="tableSelect">

@@ -27,6 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($name === '') {
         $error = 'Name is required.';
+    } elseif (!is_numeric($stock) || !is_numeric($reorder) || $stock < 0 || $reorder < 0) {
+        $error = 'Stock and reorder level must be zero or more.';
     } else {
         if (!empty($_POST['ingredient_id'])) {
             $id   = (int)$_POST['ingredient_id'];
@@ -108,6 +110,7 @@ layout_head('Stock Management');
             </div>
             <div class="card-body">
                 <form method="POST" action="manage_stock.php">
+                    <?= csrf_field() ?>
                     <?php if ($edit): ?>
                     <input type="hidden" name="ingredient_id" value="<?= (int)$edit['Ingredient_id'] ?>">
                     <?php endif; ?>
@@ -125,13 +128,13 @@ layout_head('Stock Management');
                         <label class="form-label">Stock Qty</label>
                         <input type="number" name="stock" class="form-control"
                                step="0.001" min="0"
-                               value="<?= e($edit ? number_format((float)$edit['StockQty'], 3) : '0.000') ?>">
+                               value="<?= e($edit ? number_format((float)$edit['StockQty'], 3, '.', '') : '0.000') ?>">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Reorder Level</label>
                         <input type="number" name="reorder" class="form-control"
                                step="0.001" min="0"
-                               value="<?= e($edit ? number_format((float)$edit['ReorderLevel'], 3) : '0.000') ?>">
+                               value="<?= e($edit ? number_format((float)$edit['ReorderLevel'], 3, '.', '') : '0.000') ?>">
                     </div>
                     <button type="submit" class="btn btn-primary w-100">
                         <?= $edit ? 'Update' : 'Add Ingredient' ?>

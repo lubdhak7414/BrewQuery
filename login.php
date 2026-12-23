@@ -21,6 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $staff = $stmt->fetch();
 
     if ($staff && password_verify($password, $staff['Password'])) {
+        session_regenerate_id(true);
         $_SESSION['staff_id'] = $staff['Staff_id'];
         $_SESSION['staff']    = $staff;
         redirect('index.php');
@@ -40,6 +41,7 @@ layout_head('Login');
                 <div class="alert alert-danger"><?= e($error) ?></div>
                 <?php endif; ?>
                 <form method="POST" action="login.php">
+                    <?= csrf_field() ?>
                     <div class="mb-3">
                         <label class="form-label">Username</label>
                         <input type="text" name="username" class="form-control" required autofocus

@@ -10,8 +10,8 @@ $pdo = get_pdo();
 $error = '';
 
 // Receive a PO
-if (isset($_GET['receive'])) {
-    $po_id = (int)$_GET['receive'];
+if (isset($_POST['receive'])) {
+    $po_id = (int)$_POST['receive'];
     $stmt  = $pdo->prepare("SELECT * FROM purchase_order WHERE PO_id = ?");
     $stmt->execute([$po_id]);
     $po = $stmt->fetch();
@@ -20,8 +20,12 @@ if (isset($_GET['receive'])) {
         try {
             $pdo->beginTransaction();
 
-            $pdo->prepare("UPDATE purchase_order SET Status = 'received' WHERE PO_id = ?")
-                ->execute([$po_id]);
+            $mark = $pdo->prepare("UPDATE purchase_order SET Status = 'received' WHERE PO_id = ? AND Status = 'open'");
+            $mark->execute([$po_id]);
+            if ($mark->rowCount() === 0) {
+                $pdo->rollBack();
+                redirect('purchase_orders.php');
+            }
 
             $lstmt = $pdo->prepare("SELECT * FROM purchase_line WHERE PO_id = ?");
             $lstmt->execute([$po_id]);
@@ -122,9 +126,7 @@ layout_head('Purchase Orders');
             <a href="purchase_orders.php?view=<?= (int)$po['PO_id'] ?>"
                class="btn btn-sm btn-outline-secondary">View</a>
             <?php if ($po['Status'] === 'open'): ?>
-            <a href="purchase_orders.php?receive=<?= (int)$po['PO_id'] ?>"
-               class="btn btn-sm btn-outline-success"
-               onclick="return confirm('Mark this PO as received?')">Receive</a>
+            <?= post_button('purchase_orders.php', 'receive', (int)$po['PO_id'], 'Receive', 'btn btn-sm btn-outline-success', 'Mark this PO as received?') ?>
             <?php endif; ?>
         </td>
     </tr>
@@ -185,6 +187,7 @@ if ($view_po):
     <div class="card-header bg-dark text-white">Create Purchase Order</div>
     <div class="card-body">
         <form method="POST" action="purchase_orders.php">
+            <?= csrf_field() ?>
             <div class="row mb-3">
                 <div class="col-md-4">
                     <label class="form-label">Supplier</label>
@@ -227,10 +230,16 @@ if ($view_po):
 <script>
 var ingredientOptions = <?= json_encode(array_map(fn($i) => ['id' => $i['Ingredient_id'], 'name' => $i['Name']], $ingredients)) ?>;
 
+function esc(s) {
+    var d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+}
+
 function addLine() {
     var opts = '<option value="">— ingredient —</option>';
     ingredientOptions.forEach(function(i) {
-        opts += '<option value="' + i.id + '">' + i.name + '</option>';
+        opts += '<option value="' + i.id + '">' + esc(i.name) + '</option>';
     });
     var line = '<div class="row g-2 mb-2 po-line">'
         + '<div class="col-md-4"><select name="ingredient_id[]" class="form-select">' + opts + '</select></div>'

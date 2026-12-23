@@ -1,0 +1,6 @@
+.git
+.env
+*.sql
+*.md
+docker-compose.yml
+Dockerfile

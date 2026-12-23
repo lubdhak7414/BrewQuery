@@ -11,17 +11,24 @@ $error  = '';
 $edit   = null;
 
 // Delete item
-if (isset($_GET['delete'])) {
-    $id   = (int)$_GET['delete'];
+if (isset($_POST['delete'])) {
+    $id   = (int)$_POST['delete'];
     $stmt = $pdo->prepare("DELETE FROM menu_item WHERE Item_id = ?");
-    $stmt->execute([$id]);
-    flash('Item deleted.');
+    try {
+        $stmt->execute([$id]);
+        flash('Item deleted.');
+    } catch (\PDOException $ex) {
+        if ($ex->getCode() !== '23000') {
+            throw $ex;
+        }
+        flash('This item is on past orders. Mark it unavailable instead.', 'warning');
+    }
     redirect('manage_menu.php');
 }
 
 // Toggle availability
-if (isset($_GET['toggle'])) {
-    $id   = (int)$_GET['toggle'];
+if (isset($_POST['toggle'])) {
+    $id   = (int)$_POST['toggle'];
     $stmt = $pdo->prepare("UPDATE menu_item SET Available = 1 - Available WHERE Item_id = ?");
     $stmt->execute([$id]);
     flash('Availability updated.');
@@ -37,7 +44,7 @@ if (isset($_GET['edit'])) {
 }
 
 // Handle add / update
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['name'])) {
     $name      = $_POST['name']      ?? '';
     $category  = $_POST['category']  ?? '';
     $price     = $_POST['price']     ?? '0';
@@ -45,6 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($name === '' || $price === '') {
         $error = 'Name and price are required.';
+    } elseif (!is_numeric($price) || $price < 0) {
+        $error = 'Price must be zero or more.';
     } else {
         if (!empty($_POST['item_id'])) {
             $id   = (int)$_POST['item_id'];
@@ -90,17 +99,13 @@ layout_head('Menu Management');
                 <td><?= e($item['Category']) ?></td>
                 <td>$<?= number_format((float)$item['Price'], 2) ?></td>
                 <td>
-                    <a href="manage_menu.php?toggle=<?= (int)$item['Item_id'] ?>"
-                       class="badge <?= $item['Available'] ? 'bg-success' : 'bg-secondary' ?> text-decoration-none">
-                        <?= $item['Available'] ? 'Yes' : 'No' ?>
-                    </a>
+                    <?= post_button('manage_menu.php', 'toggle', (int)$item['Item_id'], $item['Available'] ? 'Yes' : 'No',
+                        'badge border-0 ' . ($item['Available'] ? 'bg-success' : 'bg-secondary')) ?>
                 </td>
                 <td>
                     <a href="manage_menu.php?edit=<?= (int)$item['Item_id'] ?>"
                        class="btn btn-sm btn-outline-primary">Edit</a>
-                    <a href="manage_menu.php?delete=<?= (int)$item['Item_id'] ?>"
-                       class="btn btn-sm btn-outline-danger"
-                       onclick="return confirm('Delete this item?')">Delete</a>
+                    <?= post_button('manage_menu.php', 'delete', (int)$item['Item_id'], 'Delete', 'btn btn-sm btn-outline-danger', 'Delete this item?') ?>
                 </td>
             </tr>
             <?php endforeach; ?>
@@ -118,6 +123,7 @@ layout_head('Menu Management');
             </div>
             <div class="card-body">
                 <form method="POST" action="manage_menu.php">
+                    <?= csrf_field() ?>
                     <?php if ($edit): ?>
                     <input type="hidden" name="item_id" value="<?= (int)$edit['Item_id'] ?>">
                     <?php endif; ?>
@@ -135,7 +141,7 @@ layout_head('Menu Management');
                         <label class="form-label">Price ($)</label>
                         <input type="number" name="price" class="form-control"
                                step="0.01" min="0"
-                               value="<?= e($edit ? number_format((float)$edit['Price'], 2) : '0.00') ?>" required>
+                               value="<?= e($edit ? number_format((float)$edit['Price'], 2, '.', '') : '0.00') ?>" required>
                     </div>
                     <div class="mb-3 form-check">
                         <input type="checkbox" name="available" class="form-check-input" id="availChk"

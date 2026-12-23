@@ -8,16 +8,16 @@ $staff = require_staff();
 $pdo   = get_pdo();
 
 // Handle status transitions
-if (isset($_GET['mark_served'])) {
-    $oid  = (int)$_GET['mark_served'];
+if (isset($_POST['mark_served'])) {
+    $oid  = (int)$_POST['mark_served'];
     $stmt = $pdo->prepare("UPDATE `order` SET Status = 'served' WHERE Order_id = ? AND Status = 'open'");
     $stmt->execute([$oid]);
     flash('Order #' . $oid . ' marked as served.');
     redirect('orders.php');
 }
 
-if (isset($_GET['mark_paid'])) {
-    $oid  = (int)$_GET['mark_paid'];
+if (isset($_POST['mark_paid'])) {
+    $oid  = (int)$_POST['mark_paid'];
     $stmt = $pdo->prepare("UPDATE `order` SET Status = 'paid' WHERE Order_id = ? AND Status = 'served'");
     $stmt->execute([$oid]);
     flash('Order #' . $oid . ' marked as paid.');
@@ -84,11 +84,9 @@ layout_head('Orders');
         <td>
             <a href="orders.php?view=<?= (int)$o['Order_id'] ?>" class="btn btn-sm btn-outline-secondary">View</a>
             <?php if ($o['Status'] === 'open'): ?>
-            <a href="orders.php?mark_served=<?= (int)$o['Order_id'] ?>"
-               class="btn btn-sm btn-outline-info">Mark served</a>
+            <?= post_button('orders.php', 'mark_served', (int)$o['Order_id'], 'Mark served', 'btn btn-sm btn-outline-info') ?>
             <?php elseif ($o['Status'] === 'served'): ?>
-            <a href="orders.php?mark_paid=<?= (int)$o['Order_id'] ?>"
-               class="btn btn-sm btn-outline-success">Mark paid</a>
+            <?= post_button('orders.php', 'mark_paid', (int)$o['Order_id'], 'Mark paid', 'btn btn-sm btn-outline-success') ?>
             <?php endif; ?>
         </td>
     </tr>

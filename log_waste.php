@@ -87,6 +87,7 @@ layout_head('Log Waste');
             <div class="card-header bg-dark text-white fw-bold">Record Waste</div>
             <div class="card-body">
                 <form method="POST" action="log_waste.php">
+                    <?= csrf_field() ?>
                     <div class="mb-3">
                         <label class="form-label">Ingredient</label>
                         <select name="ingredient_id" class="form-select" required>

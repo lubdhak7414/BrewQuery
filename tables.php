@@ -8,8 +8,8 @@ $staff = require_staff();
 $pdo   = get_pdo();
 
 // Free a table (only if no open/served orders remain for it)
-if (isset($_GET['free']) && (int)$_GET['free'] > 0) {
-    $tid = (int)$_GET['free'];
+if (isset($_POST['free']) && (int)$_POST['free'] > 0) {
+    $tid = (int)$_POST['free'];
     $chk = $pdo->prepare(
         "SELECT COUNT(*) FROM `order` WHERE Table_id = ? AND Status IN ('open','served')"
     );
@@ -70,8 +70,7 @@ layout_head('Table Management');
             <a href="settle_table.php?table_id=<?= (int)$t['Table_id'] ?>"
                class="btn btn-sm btn-outline-danger w-100">View / Settle</a>
             <?php elseif ($status !== 'free'): ?>
-            <a href="tables.php?free=<?= (int)$t['Table_id'] ?>"
-               class="btn btn-sm btn-outline-secondary w-100">Free Table</a>
+            <?= post_button('tables.php', 'free', (int)$t['Table_id'], 'Free Table', 'btn btn-sm btn-outline-secondary') ?>
             <?php else: ?>
             <a href="new_order.php?table_id=<?= (int)$t['Table_id'] ?>"
                class="btn btn-sm btn-outline-primary w-100">Assign Order</a>

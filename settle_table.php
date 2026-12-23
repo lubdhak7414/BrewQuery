@@ -140,6 +140,7 @@ layout_head('Settle Table ' . $table['TableNumber']);
         </h5>
         <?php if ($is_mgr): ?>
         <form method="POST" action="settle_table.php?table_id=<?= (int)$table_id ?>">
+            <?= csrf_field() ?>
             <button type="submit" name="settle_all" class="btn btn-danger"
                     onclick="return confirm('Mark all orders paid and free this table?')">
                 Settle All &amp; Free Table

@@ -17,15 +17,22 @@ if (isset($_GET['edit'])) {
     $edit = $stmt->fetch();
 }
 
-if (isset($_GET['delete'])) {
-    $id   = (int)$_GET['delete'];
+if (isset($_POST['delete'])) {
+    $id   = (int)$_POST['delete'];
     $stmt = $pdo->prepare("DELETE FROM supplier WHERE Supplier_id = ?");
-    $stmt->execute([$id]);
-    flash('Supplier deleted.');
+    try {
+        $stmt->execute([$id]);
+        flash('Supplier deleted.');
+    } catch (\PDOException $ex) {
+        if ($ex->getCode() !== '23000') {
+            throw $ex;
+        }
+        flash('This supplier has purchase orders and cannot be deleted.', 'warning');
+    }
     redirect('suppliers.php');
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['name'])) {
     $name    = $_POST['name']    ?? '';
     $contact = $_POST['contact'] ?? '';
 
@@ -71,9 +78,7 @@ layout_head('Suppliers');
                 <td>
                     <a href="suppliers.php?edit=<?= (int)$s['Supplier_id'] ?>"
                        class="btn btn-sm btn-outline-primary">Edit</a>
-                    <a href="suppliers.php?delete=<?= (int)$s['Supplier_id'] ?>"
-                       class="btn btn-sm btn-outline-danger"
-                       onclick="return confirm('Delete supplier?')">Delete</a>
+                    <?= post_button('suppliers.php', 'delete', (int)$s['Supplier_id'], 'Delete', 'btn btn-sm btn-outline-danger', 'Delete supplier?') ?>
                 </td>
             </tr>
             <?php endforeach; ?>
@@ -91,6 +96,7 @@ layout_head('Suppliers');
             </div>
             <div class="card-body">
                 <form method="POST" action="suppliers.php">
+                    <?= csrf_field() ?>
                     <?php if ($edit): ?>
                     <input type="hidden" name="supplier_id" value="<?= (int)$edit['Supplier_id'] ?>">
                     <?php endif; ?>
