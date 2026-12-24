@@ -32,9 +32,7 @@ layout_head('Menu');
                 </div>
                 <?php if (!empty($_SESSION['staff_id'])): ?>
                 <div class="card-footer bg-transparent">
-                    <a href="new_order.php?add=<?= (int)$item['Item_id'] ?>" class="btn btn-sm btn-outline-primary">
-                        Add to order
-                    </a>
+                    <?= post_button('new_order.php', 'add', (int)$item['Item_id'], 'Add to order', 'btn btn-sm btn-outline-primary') ?>
                 </div>
                 <?php endif; ?>
             </div>
