@@ -13,7 +13,10 @@ $low_stock = $pdo->query(
 )->fetchAll();
 
 // Daily Z-report — use prepared statement for date param
-$report_date = $_GET['date'] ?? date('Y-m-d');
+$report_date = $_GET['date'] ?? '';
+if (!is_string($report_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $report_date)) {
+    $report_date = date('Y-m-d');
+}
 $stmt        = $pdo->prepare(
     "SELECT
          COUNT(*) AS OrderCount,

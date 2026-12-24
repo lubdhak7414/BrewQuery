@@ -23,7 +23,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($staff && password_verify($password, $staff['Password'])) {
         session_regenerate_id(true);
         $_SESSION['staff_id'] = $staff['Staff_id'];
-        $_SESSION['staff']    = $staff;
+        // Keep only what the pages need, never the password hash
+        $_SESSION['staff']    = [
+            'Staff_id' => $staff['Staff_id'],
+            'Username' => $staff['Username'],
+            'Role'     => $staff['Role'],
+        ];
         redirect('index.php');
     } else {
         $error = 'Invalid username or password.';

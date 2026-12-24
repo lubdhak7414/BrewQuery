@@ -27,6 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_customer'])) {
 
     if ($name === '' || $phone === '') {
         $error = 'Name and phone are required.';
+    } elseif (strlen($phone) > 20 || strlen($name) > 150) {
+        $error = 'Phone can be up to 20 characters and name up to 150.';
     } else {
         try {
             $stmt = $pdo->prepare("INSERT INTO customer (Name, Phone, LoyaltyPoints) VALUES (?, ?, 0)");
@@ -34,6 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_customer'])) {
             flash('Customer added successfully.');
             redirect('customer_lookup.php?phone=' . urlencode($phone));
         } catch (\PDOException $e) {
+            if ($e->getCode() !== '23000') {
+                throw $e;
+            }
             $error = 'Phone number already registered.';
         }
     }

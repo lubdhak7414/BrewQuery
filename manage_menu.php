@@ -54,6 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['name'])) {
         $error = 'Name and price are required.';
     } elseif (!is_numeric($price) || $price < 0) {
         $error = 'Price must be zero or more.';
+    } elseif ($price > 999999.99) {
+        $error = 'Price cannot be more than 999999.99.';
     } else {
         if (!empty($_POST['item_id'])) {
             $id   = (int)$_POST['item_id'];

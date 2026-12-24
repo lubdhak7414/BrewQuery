@@ -39,6 +39,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_promo'])) {
         $error = 'Value must be greater than zero.';
     } elseif ($type === 'percent' && $value > 100) {
         $error = 'Percent discount cannot exceed 100%.';
+    } elseif ($min_order < 0) {
+        $error = 'Minimum order amount cannot be negative.';
+    } elseif ($limit !== null && $limit < 1) {
+        $error = 'Usage limit must be at least 1, or blank for unlimited.';
     } else {
         try {
             $stmt = $pdo->prepare(
@@ -46,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_promo'])) {
                  VALUES (?, ?, ?, ?, ?, ?, 1)"
             );
             $stmt->execute([$code, $type, $value, $min_order, $limit, $expires]);
-            flash('Promo code "' . htmlspecialchars($code, ENT_QUOTES) . '" added.');
+            flash('Promo code "' . $code . '" added.');
             redirect('manage_promos.php');
         } catch (\Throwable $e) {
             if ($e->getCode() == 23000) {
@@ -154,7 +158,7 @@ layout_head('Manage Promos');
                         <td><?= e($p['Type']) ?></td>
                         <td>
                             <?php if ($p['Type'] === 'percent'): ?>
-                            <?= number_format((float)$p['Value'], 0) ?>%
+                            <?= rtrim(rtrim(number_format((float)$p['Value'], 2), '0'), '.') ?>%
                             <?php else: ?>
                             $<?= number_format((float)$p['Value'], 2) ?>
                             <?php endif; ?>
