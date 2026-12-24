@@ -26,8 +26,23 @@ if (!$table) {
 
 // Settle all open/served orders (manager only)
 if ($is_mgr && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['settle_all'])) {
+    // The orders the manager saw on the page
+    $seen = array_map('intval', (array)($_POST['order_ids'] ?? []));
+    sort($seen);
+
     try {
         $pdo->beginTransaction();
+
+        // Lock the table's unpaid orders and check that none were added or paid since
+        $cur = $pdo->prepare(
+            "SELECT Order_id FROM `order` WHERE Table_id = ? AND Status IN ('open','served') ORDER BY Order_id FOR UPDATE"
+        );
+        $cur->execute([$table_id]);
+        if (array_map('intval', $cur->fetchAll(PDO::FETCH_COLUMN)) !== $seen) {
+            $pdo->rollBack();
+            flash('The orders for this table changed. Review the new total and settle again.', 'warning');
+            redirect('settle_table.php?table_id=' . $table_id);
+        }
 
         $upd = $pdo->prepare(
             "UPDATE `order` SET Status = 'paid' WHERE Table_id = ? AND Status IN ('open','served')"
@@ -141,6 +156,9 @@ layout_head('Settle Table ' . $table['TableNumber']);
         <?php if ($is_mgr): ?>
         <form method="POST" action="settle_table.php?table_id=<?= (int)$table_id ?>">
             <?= csrf_field() ?>
+            <?php foreach ($orders as $o): ?>
+            <input type="hidden" name="order_ids[]" value="<?= (int)$o['Order_id'] ?>">
+            <?php endforeach; ?>
             <button type="submit" name="settle_all" class="btn btn-danger"
                     onclick="return confirm('Mark all orders paid and free this table?')">
                 Settle All &amp; Free Table
