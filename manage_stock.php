@@ -27,13 +27,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($name === '') {
         $error = 'Name is required.';
+    } elseif (!is_numeric($stock) || !is_numeric($reorder) || $stock < 0 || $reorder < 0) {
+        $error = 'Stock and reorder level must be zero or more.';
     } else {
         if (!empty($_POST['ingredient_id'])) {
             $id   = (int)$_POST['ingredient_id'];
+            // Sales change stock while the form is open, so only write it when it was edited
+            $original = $_POST['original_stock'] ?? null;
+            $stale    = false;
+            if (is_numeric($original) && (float)$stock !== (float)$original) {
+                $pdo->beginTransaction();
+                $stmt = $pdo->prepare("SELECT StockQty FROM ingredient WHERE Ingredient_id = ? FOR UPDATE");
+                $stmt->execute([$id]);
+                $stale = (float)$stmt->fetchColumn() !== (float)$original;
+                if (!$stale) {
+                    $stmt = $pdo->prepare("UPDATE ingredient SET StockQty = ? WHERE Ingredient_id = ?");
+                    $stmt->execute([$stock, $id]);
+                }
+                $pdo->commit();
+            }
             $stmt = $pdo->prepare(
-                "UPDATE ingredient SET Name = ?, Unit = ?, StockQty = ?, ReorderLevel = ? WHERE Ingredient_id = ?"
+                "UPDATE ingredient SET Name = ?, Unit = ?, ReorderLevel = ? WHERE Ingredient_id = ?"
             );
-            $stmt->execute([$name, $unit, $stock, $reorder, $id]);
+            $stmt->execute([$name, $unit, $reorder, $id]);
+            if ($stale) {
+                flash('Stock changed while you were editing, so your stock figure was not saved. Check the current stock and enter it again.', 'warning');
+                redirect('manage_stock.php?edit=' . $id);
+            }
             flash('Ingredient updated.');
         } else {
             $stmt = $pdo->prepare(
@@ -108,8 +128,10 @@ layout_head('Stock Management');
             </div>
             <div class="card-body">
                 <form method="POST" action="manage_stock.php">
+                    <?= csrf_field() ?>
                     <?php if ($edit): ?>
                     <input type="hidden" name="ingredient_id" value="<?= (int)$edit['Ingredient_id'] ?>">
+                    <input type="hidden" name="original_stock" value="<?= e(number_format((float)$edit['StockQty'], 3, '.', '')) ?>">
                     <?php endif; ?>
                     <div class="mb-2">
                         <label class="form-label">Name</label>
@@ -125,13 +147,13 @@ layout_head('Stock Management');
                         <label class="form-label">Stock Qty</label>
                         <input type="number" name="stock" class="form-control"
                                step="0.001" min="0"
-                               value="<?= e($edit ? number_format((float)$edit['StockQty'], 3) : '0.000') ?>">
+                               value="<?= e($edit ? number_format((float)$edit['StockQty'], 3, '.', '') : '0.000') ?>">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Reorder Level</label>
                         <input type="number" name="reorder" class="form-control"
                                step="0.001" min="0"
-                               value="<?= e($edit ? number_format((float)$edit['ReorderLevel'], 3) : '0.000') ?>">
+                               value="<?= e($edit ? number_format((float)$edit['ReorderLevel'], 3, '.', '') : '0.000') ?>">
                     </div>
                     <button type="submit" class="btn btn-primary w-100">
                         <?= $edit ? 'Update' : 'Add Ingredient' ?>

@@ -40,3 +40,23 @@ function get_flash(): ?array {
     }
     return null;
 }
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+    && (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], is_string($_POST['csrf'] ?? null) ? $_POST['csrf'] : ''))) {
+    http_response_code(403);
+    exit('Invalid or expired form token. Go back, reload the page and try again.');
+}
+
+function csrf_field(): string
+{
+    $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+    return '<input type="hidden" name="csrf" value="' . $_SESSION['csrf'] . '">';
+}
+
+// A button that changes data: a small POST form instead of a plain link
+function post_button(string $url, string $name, int $value, string $label, string $class, string $confirm = ''): string {
+    $onclick = $confirm !== '' ? ' onclick="return confirm(\'' . e($confirm) . '\')"' : '';
+    return '<form method="post" action="' . e($url) . '" class="d-inline">' . csrf_field()
+        . '<input type="hidden" name="' . e($name) . '" value="' . $value . '">'
+        . '<button type="submit" class="' . e($class) . '"' . $onclick . '>' . e($label) . '</button></form>';
+}

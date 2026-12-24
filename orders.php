@@ -8,19 +8,27 @@ $staff = require_staff();
 $pdo   = get_pdo();
 
 // Handle status transitions
-if (isset($_GET['mark_served'])) {
-    $oid  = (int)$_GET['mark_served'];
+if (isset($_POST['mark_served'])) {
+    $oid  = (int)$_POST['mark_served'];
     $stmt = $pdo->prepare("UPDATE `order` SET Status = 'served' WHERE Order_id = ? AND Status = 'open'");
     $stmt->execute([$oid]);
-    flash('Order #' . $oid . ' marked as served.');
+    if ($stmt->rowCount() > 0) {
+        flash('Order #' . $oid . ' marked as served.');
+    } else {
+        flash('Order #' . $oid . ' was not changed. It may not exist or has already moved on.', 'warning');
+    }
     redirect('orders.php');
 }
 
-if (isset($_GET['mark_paid'])) {
-    $oid  = (int)$_GET['mark_paid'];
+if (isset($_POST['mark_paid'])) {
+    $oid  = (int)$_POST['mark_paid'];
     $stmt = $pdo->prepare("UPDATE `order` SET Status = 'paid' WHERE Order_id = ? AND Status = 'served'");
     $stmt->execute([$oid]);
-    flash('Order #' . $oid . ' marked as paid.');
+    if ($stmt->rowCount() > 0) {
+        flash('Order #' . $oid . ' marked as paid.');
+    } else {
+        flash('Order #' . $oid . ' was not changed. It may not exist or has already moved on.', 'warning');
+    }
     redirect('orders.php');
 }
 
@@ -28,14 +36,17 @@ if (isset($_GET['mark_paid'])) {
 $today_only = isset($_GET['today']) && $_GET['today'] === '1';
 $date_clause = $today_only ? "AND DATE(o.CreatedAt) = CURDATE()" : "";
 
-$orders = $pdo->query(
-    "SELECT o.*, s.Username AS StaffName, c.Name AS CustomerName
+// Every unpaid order is listed; only paid ones are limited to the latest 100
+$select = "SELECT o.*, s.Username AS StaffName, c.Name AS CustomerName
      FROM `order` o
      JOIN staff s ON s.Staff_id = o.Staff_id
      LEFT JOIN customer c ON c.Customer_id = o.Customer_id
-     WHERE 1=1 $date_clause
-     ORDER BY o.CreatedAt DESC
-     LIMIT 100"
+     WHERE 1=1 $date_clause";
+$orders = $pdo->query(
+    "($select AND o.Status <> 'paid')
+     UNION ALL
+     ($select AND o.Status = 'paid' ORDER BY o.CreatedAt DESC LIMIT 100)
+     ORDER BY CreatedAt DESC"
 )->fetchAll();
 
 layout_head('Orders');
@@ -84,11 +95,9 @@ layout_head('Orders');
         <td>
             <a href="orders.php?view=<?= (int)$o['Order_id'] ?>" class="btn btn-sm btn-outline-secondary">View</a>
             <?php if ($o['Status'] === 'open'): ?>
-            <a href="orders.php?mark_served=<?= (int)$o['Order_id'] ?>"
-               class="btn btn-sm btn-outline-info">Mark served</a>
+            <?= post_button('orders.php', 'mark_served', (int)$o['Order_id'], 'Mark served', 'btn btn-sm btn-outline-info') ?>
             <?php elseif ($o['Status'] === 'served'): ?>
-            <a href="orders.php?mark_paid=<?= (int)$o['Order_id'] ?>"
-               class="btn btn-sm btn-outline-success">Mark paid</a>
+            <?= post_button('orders.php', 'mark_paid', (int)$o['Order_id'], 'Mark paid', 'btn btn-sm btn-outline-success') ?>
             <?php endif; ?>
         </td>
     </tr>

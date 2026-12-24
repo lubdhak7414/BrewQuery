@@ -15,8 +15,8 @@ if (!isset($_SESSION['cart'])) {
 }
 
 // Add item to cart
-if (isset($_GET['add'])) {
-    $add_id = (int)$_GET['add'];
+if (isset($_POST['add'])) {
+    $add_id = (int)$_POST['add'];
     $stmt   = $pdo->prepare("SELECT * FROM menu_item WHERE Item_id = ? AND Available = 1");
     $stmt->execute([$add_id]);
     $row = $stmt->fetch();
@@ -42,8 +42,8 @@ if (isset($_GET['add'])) {
 }
 
 // Remove item from cart
-if (isset($_GET['remove'])) {
-    $rem_id = (int)$_GET['remove'];
+if (isset($_POST['remove'])) {
+    $rem_id = (int)$_POST['remove'];
     unset($_SESSION['cart']['item_' . $rem_id]);
     $redir = 'new_order.php';
     if (!empty($_GET['table_id'])) {
@@ -53,15 +53,31 @@ if (isset($_GET['remove'])) {
 }
 
 // Clear cart
-if (isset($_GET['clear'])) {
+if (isset($_POST['clear'])) {
     $_SESSION['cart'] = [];
     redirect('new_order.php');
 }
 
 $error = '';
 
+// The cart lives in the session, so refresh prices and drop items no longer sold
+$lookup = $pdo->prepare("SELECT Name, Price FROM menu_item WHERE Item_id = ? AND Available = 1");
+foreach ($_SESSION['cart'] as $key => $entry) {
+    $lookup->execute([(int)$entry['item_id']]);
+    $row = $lookup->fetch();
+    if (!$row) {
+        unset($_SESSION['cart'][$key]);
+        $error = $entry['name'] . ' is no longer available and was removed from the cart.';
+    } else {
+        $_SESSION['cart'][$key]['price'] = (float)$row['Price'];
+    }
+}
+
 // Pre-select table from query string (e.g. coming from tables.php)
-$preselect_table = !empty($_GET['table_id']) ? (int)$_GET['table_id'] : 0;
+// After a rejected submit the choices come back from the form
+$preselect_table    = (int)($_POST['table_id'] ?? $_GET['table_id'] ?? 0);
+$preselect_customer = (int)($_POST['customer_id'] ?? 0);
+$cart_url           = 'new_order.php' . ($preselect_table ? '?table_id=' . $preselect_table : '');
 
 // Validate promo code (AJAX-style via POST action=apply_promo or on submit)
 $promo_result  = null;  // ['promo' => row, 'discount' => amount, 'msg' => string]
@@ -70,7 +86,9 @@ $applied_promo = '';
 // Submit order
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_order'])) {
     $cart = $_SESSION['cart'];
-    if (empty($cart)) {
+    if ($error !== '') {
+        // An item was just removed: show the updated cart before ordering
+    } elseif (empty($cart)) {
         $error = 'Cart is empty.';
     } else {
         $customer_id  = !empty($_POST['customer_id']) ? (int)$_POST['customer_id'] : null;
@@ -94,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_order'])) {
             $prow = $pstmt->fetch();
 
             if (!$prow) {
-                $error = 'Promo code "' . htmlspecialchars($promo_code, ENT_QUOTES) . '" is invalid or inactive.';
+                $error = 'Promo code "' . $promo_code . '" is invalid or inactive.';
             } elseif ($prow['ExpiresAt'] !== null && $prow['ExpiresAt'] < date('Y-m-d')) {
                 $error = 'Promo code has expired.';
             } elseif ($prow['UsageLimit'] !== null && (int)$prow['TimesUsed'] >= (int)$prow['UsageLimit']) {
@@ -170,15 +188,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_order'])) {
 
                 // Record promo usage
                 if ($promo_row) {
+                    $upd_promo = $pdo->prepare(
+                        "UPDATE promo SET TimesUsed = TimesUsed + 1
+                         WHERE Promo_id = ? AND (UsageLimit IS NULL OR TimesUsed < UsageLimit)"
+                    );
+                    $upd_promo->execute([(int)$promo_row['Promo_id']]);
+                    if ($upd_promo->rowCount() === 0) {
+                        throw new \RuntimeException('Promo code usage limit reached.');
+                    }
+
                     $ins_pu = $pdo->prepare(
                         "INSERT INTO promo_usage (Promo_id, Order_id, UsedAt) VALUES (?, ?, NOW())"
                     );
                     $ins_pu->execute([(int)$promo_row['Promo_id'], $order_id]);
-
-                    $upd_promo = $pdo->prepare(
-                        "UPDATE promo SET TimesUsed = TimesUsed + 1 WHERE Promo_id = ?"
-                    );
-                    $upd_promo->execute([(int)$promo_row['Promo_id']]);
                 }
 
                 $pdo->commit();
@@ -226,11 +248,14 @@ layout_head('New Order');
         <h6 class="mt-3 text-muted"><?= e($cat) ?></h6>
         <div class="list-group mb-2">
             <?php foreach ($cat_items as $item): ?>
-            <a href="new_order.php?add=<?= (int)$item['Item_id'] ?><?= $preselect_table ? '&amp;table_id=' . $preselect_table : '' ?>"
-               class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
-                <?= e($item['Name']) ?>
-                <span class="badge bg-secondary">$<?= number_format((float)$item['Price'], 2) ?></span>
-            </a>
+            <form method="post" action="<?= e($cart_url) ?>">
+                <?= csrf_field() ?>
+                <button type="submit" name="add" value="<?= (int)$item['Item_id'] ?>"
+                        class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                    <?= e($item['Name']) ?>
+                    <span class="badge bg-secondary">$<?= number_format((float)$item['Price'], 2) ?></span>
+                </button>
+            </form>
             <?php endforeach; ?>
         </div>
         <?php endforeach; ?>
@@ -252,8 +277,7 @@ layout_head('New Order');
                         <td><?= (int)$entry['qty'] ?></td>
                         <td>$<?= number_format($entry['price'] * $entry['qty'], 2) ?></td>
                         <td>
-                            <a href="new_order.php?remove=<?= (int)$entry['item_id'] ?><?= $preselect_table ? '&amp;table_id=' . $preselect_table : '' ?>"
-                               class="btn btn-sm btn-outline-danger">&#215;</a>
+                            <?= post_button($cart_url, 'remove', (int)$entry['item_id'], '×', 'btn btn-sm btn-outline-danger') ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>
@@ -263,6 +287,7 @@ layout_head('New Order');
                 <p class="mb-2">Subtotal: <strong>$<?= number_format($subtotal, 2) ?></strong></p>
 
                 <form method="POST" action="new_order.php" id="orderForm">
+                    <?= csrf_field() ?>
                     <div class="mb-2">
                         <label class="form-label">Table (optional)</label>
                         <select name="table_id" class="form-select form-select-sm" id="tableSelect">
@@ -283,7 +308,8 @@ layout_head('New Order');
                         <select name="customer_id" class="form-select form-select-sm">
                             <option value="">— walk-in —</option>
                             <?php foreach ($customers as $c): ?>
-                            <option value="<?= (int)$c['Customer_id'] ?>">
+                            <option value="<?= (int)$c['Customer_id'] ?>"
+                                <?= ($preselect_customer === (int)$c['Customer_id']) ? 'selected' : '' ?>>
                                 <?= e($c['Name']) ?> (<?= e($c['Phone']) ?>)
                             </option>
                             <?php endforeach; ?>
@@ -394,7 +420,9 @@ layout_head('New Order');
                     td.textContent = 'Total: $' + total;
                 }
                 </script>
-                <a href="new_order.php?clear=1" class="btn btn-sm btn-outline-secondary mt-2">Clear cart</a>
+                <div class="mt-2">
+                    <?= post_button('new_order.php', 'clear', 1, 'Clear cart', 'btn btn-sm btn-outline-secondary') ?>
+                </div>
                 <?php endif; ?>
             </div>
         </div>

@@ -1,0 +1,5 @@
+# Keep repository files out of the web root
+RedirectMatch 404 /\.git
+<FilesMatch "(\.(sql|md|yml|yaml)|^Dockerfile|^\.(env.*|gitignore|dockerignore))$">
+    Require all denied
+</FilesMatch>

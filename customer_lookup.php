@@ -27,6 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_customer'])) {
 
     if ($name === '' || $phone === '') {
         $error = 'Name and phone are required.';
+    } elseif (mb_strlen($phone) > 20 || mb_strlen($name) > 150) {
+        $error = 'Phone can be up to 20 characters and name up to 150.';
     } else {
         try {
             $stmt = $pdo->prepare("INSERT INTO customer (Name, Phone, LoyaltyPoints) VALUES (?, ?, 0)");
@@ -34,6 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_customer'])) {
             flash('Customer added successfully.');
             redirect('customer_lookup.php?phone=' . urlencode($phone));
         } catch (\PDOException $e) {
+            if ($e->getCode() !== '23000') {
+                throw $e;
+            }
             $error = 'Phone number already registered.';
         }
     }
@@ -41,11 +46,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_customer'])) {
 
 // Adjust loyalty points
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['adjust_points'])) {
+    require_role('manager');
     $cust_id = (int)$_POST['customer_id'];
     $points  = (int)$_POST['points'];
     $phone   = $_POST['current_phone'] ?? '';
 
-    $stmt = $pdo->prepare("UPDATE customer SET LoyaltyPoints = LoyaltyPoints + ? WHERE Customer_id = ?");
+    $stmt = $pdo->prepare("UPDATE customer SET LoyaltyPoints = GREATEST(0, LoyaltyPoints + ?) WHERE Customer_id = ?");
     $stmt->execute([$points, $cust_id]);
     flash('Loyalty points updated.');
     redirect('customer_lookup.php?phone=' . urlencode($phone));
@@ -90,7 +96,9 @@ layout_head('Customer Lookup');
                     <span class="badge bg-warning text-dark fs-6"><?= (int)$found['LoyaltyPoints'] ?></span>
                 </p>
 
+                <?php if ($staff['Role'] === 'manager'): ?>
                 <form method="POST" action="customer_lookup.php" class="mt-2">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="customer_id" value="<?= (int)$found['Customer_id'] ?>">
                     <input type="hidden" name="current_phone" value="<?= e($found['Phone']) ?>">
                     <div class="input-group input-group-sm">
@@ -101,6 +109,7 @@ layout_head('Customer Lookup');
                         </button>
                     </div>
                 </form>
+                <?php endif; ?>
             </div>
         </div>
         <?php else: ?>
@@ -113,6 +122,7 @@ layout_head('Customer Lookup');
             <div class="card-header bg-secondary text-white">Register New Customer</div>
             <div class="card-body">
                 <form method="POST" action="customer_lookup.php">
+                    <?= csrf_field() ?>
                     <div class="mb-2">
                         <label class="form-label">Name</label>
                         <input type="text" name="name" class="form-control" required>

@@ -56,3 +56,10 @@ nav.navbar {
     font-weight: 600;
     background-color: #f8f9fa;
 }
+
+/* Menu buttons on the new order page are each wrapped in a form */
+.list-group > form > .list-group-item { border-radius: 0; }
+.list-group > form + form > .list-group-item { border-top-width: 0; }
+.list-group > form:first-child > .list-group-item { border-radius: .375rem .375rem 0 0; }
+.list-group > form:last-child > .list-group-item { border-radius: 0 0 .375rem .375rem; }
+.list-group > form:only-child > .list-group-item { border-radius: .375rem; }

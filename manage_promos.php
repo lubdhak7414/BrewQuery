@@ -10,8 +10,8 @@ $pdo = get_pdo();
 $error = '';
 
 // Toggle active status
-if (isset($_GET['toggle']) && (int)$_GET['toggle'] > 0) {
-    $pid  = (int)$_GET['toggle'];
+if (isset($_POST['toggle']) && (int)$_POST['toggle'] > 0) {
+    $pid  = (int)$_POST['toggle'];
     $stmt = $pdo->prepare(
         "UPDATE promo SET Active = IF(Active = 1, 0, 1) WHERE Promo_id = ?"
     );
@@ -39,6 +39,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_promo'])) {
         $error = 'Value must be greater than zero.';
     } elseif ($type === 'percent' && $value > 100) {
         $error = 'Percent discount cannot exceed 100%.';
+    } elseif ($min_order < 0) {
+        $error = 'Minimum order amount cannot be negative.';
+    } elseif ($limit !== null && $limit < 1) {
+        $error = 'Usage limit must be at least 1, or blank for unlimited.';
     } else {
         try {
             $stmt = $pdo->prepare(
@@ -46,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_promo'])) {
                  VALUES (?, ?, ?, ?, ?, ?, 1)"
             );
             $stmt->execute([$code, $type, $value, $min_order, $limit, $expires]);
-            flash('Promo code "' . htmlspecialchars($code, ENT_QUOTES) . '" added.');
+            flash('Promo code "' . $code . '" added.');
             redirect('manage_promos.php');
         } catch (\Throwable $e) {
             if ($e->getCode() == 23000) {
@@ -76,6 +80,7 @@ layout_head('Manage Promos');
             <div class="card-header bg-dark text-white fw-bold">Add Promo Code</div>
             <div class="card-body">
                 <form method="POST" action="manage_promos.php">
+                    <?= csrf_field() ?>
                     <div class="mb-2">
                         <label class="form-label">Code</label>
                         <input type="text" name="code" class="form-control text-uppercase"
@@ -153,7 +158,7 @@ layout_head('Manage Promos');
                         <td><?= e($p['Type']) ?></td>
                         <td>
                             <?php if ($p['Type'] === 'percent'): ?>
-                            <?= number_format((float)$p['Value'], 0) ?>%
+                            <?= rtrim(rtrim(number_format((float)$p['Value'], 2), '0'), '.') ?>%
                             <?php else: ?>
                             $<?= number_format((float)$p['Value'], 2) ?>
                             <?php endif; ?>
@@ -184,10 +189,8 @@ layout_head('Manage Promos');
                             <?php endif; ?>
                         </td>
                         <td>
-                            <a href="manage_promos.php?toggle=<?= (int)$p['Promo_id'] ?>"
-                               class="btn btn-sm btn-outline-<?= $p['Active'] ? 'warning' : 'success' ?>">
-                                <?= $p['Active'] ? 'Deactivate' : 'Activate' ?>
-                            </a>
+                            <?= post_button('manage_promos.php', 'toggle', (int)$p['Promo_id'], $p['Active'] ? 'Deactivate' : 'Activate',
+                                'btn btn-sm btn-outline-' . ($p['Active'] ? 'warning' : 'success')) ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>

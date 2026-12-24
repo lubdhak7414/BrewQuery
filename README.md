@@ -30,7 +30,7 @@ php -S localhost:8080
 docker compose up --build
 ```
 
-App runs at http://localhost:8080. Database is seeded automatically on first start. Demo credentials are the same as above.
+App runs at http://localhost:8080. Database is seeded automatically on first start. Demo credentials are listed below.
 
 ```bash
 docker compose down -v
