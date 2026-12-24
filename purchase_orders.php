@@ -53,11 +53,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_po'])) {
     $qtys        = $_POST['qty']           ?? [];
     $unit_costs  = $_POST['unit_cost']     ?? [];
 
+    // Keep the filled-in lines and check them before anything is written
+    $lines = [];
     if (!$supplier_id) {
         $error = 'Please select a supplier.';
-    } elseif (empty($ing_ids)) {
-        $error = 'Add at least one line item.';
-    } else {
+    }
+    foreach ((array)$ing_ids as $i => $raw_id) {
+        $ing_id    = (int)$raw_id;
+        $qty       = (float)($qtys[$i] ?? 0);
+        $unit_cost = (float)($unit_costs[$i] ?? 0);
+        if (!$ing_id || $qty <= 0) {
+            continue;
+        }
+        if ($unit_cost < 0) {
+            $error = 'Unit cost cannot be negative.';
+        } elseif (isset($lines[$ing_id])) {
+            $error = 'List each ingredient only once.';
+        }
+        $lines[$ing_id] = [$qty, $unit_cost];
+    }
+    if ($error === '' && !$lines) {
+        $error = 'Add at least one line with an ingredient and a quantity.';
+    }
+
+    if ($error === '') {
         try {
             $pdo->beginTransaction();
 
@@ -70,13 +89,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_po'])) {
             $ins_line = $pdo->prepare(
                 "INSERT INTO purchase_line (PO_id, Ingredient_id, Qty, UnitCost) VALUES (?, ?, ?, ?)"
             );
-            for ($i = 0; $i < count($ing_ids); $i++) {
-                $ing_id    = (int)$ing_ids[$i];
-                $qty       = (float)$qtys[$i];
-                $unit_cost = (float)$unit_costs[$i];
-                if ($ing_id && $qty > 0) {
-                    $ins_line->execute([$po_id, $ing_id, $qty, $unit_cost]);
-                }
+            foreach ($lines as $ing_id => [$qty, $unit_cost]) {
+                $ins_line->execute([$po_id, $ing_id, $qty, $unit_cost]);
             }
 
             $pdo->commit();
